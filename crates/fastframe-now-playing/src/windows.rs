@@ -96,13 +96,27 @@ pub(crate) fn start(
             unsafe {
                 CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
             }
-            let mut bridge = match hidden_window(&app)
-                .and_then(|hwnd| Bridge::new(&app, Some(hwnd), sender, wake))
-            {
+            let hwnd = match hidden_window(&app) {
+                Ok(hwnd) => hwnd,
+                Err(error) => {
+                    let _ = ready_tx.send(Err(error));
+                    return;
+                }
+            };
+            let mut bridge = match Bridge::new(&app, Some(hwnd), sender.clone(), wake.clone()) {
                 Ok(bridge) => bridge,
                 Err(error) => {
                     let _ = ready_tx.send(Err(error));
                     return;
+                }
+            };
+            // The overlay's shuffle and repeat buttons exist only once the
+            // properties are set, and a press comes back as a command.
+            let mut settings = match crate::smtc::Settings::new(hwnd, sender, wake) {
+                Ok(settings) => Some(settings),
+                Err(error) => {
+                    log::warn!("the media controls have no shuffle or repeat: {error}");
+                    None
                 }
             };
             // SAFETY: no arguments; returns this thread's id.
@@ -115,7 +129,12 @@ pub(crate) fn start(
                 if message.message == WM_APP {
                     while let Ok(update) = updates.try_recv() {
                         match update {
-                            Update::State(state) => bridge.apply(*state),
+                            Update::State(state) => {
+                                if let Some(settings) = &mut settings {
+                                    settings.apply(&state);
+                                }
+                                bridge.apply(*state);
+                            }
                             Update::Seeked(position) => bridge.seeked(position),
                         }
                     }

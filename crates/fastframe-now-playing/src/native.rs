@@ -19,10 +19,9 @@ use souvlaki::{
 use crate::{App, Command, Controller, Playback, State, Wake, file_url};
 
 /// What a control event asks of the app, or `None` for one it does not
-/// take: shuffle (macOS asks since souvlaki 0.9, but the crate publishes
-/// shuffle on Linux only, so it stays as souvlaki 0.8 left it) and any event
-/// souvlaki adds later. `track_id` is the track showing, for a "set
-/// position" to name.
+/// take: repeat (MPRIS takes it, and on Windows `smtc` reads the SMTC's own
+/// repeat setting) and any event souvlaki adds later. `track_id` is the
+/// track showing, for a "set position" to name.
 pub(crate) fn command_for(event: MediaControlEvent, track_id: &str) -> Option<Command> {
     let step = |direction: SeekDirection, ms: i64| match direction {
         SeekDirection::Forward => Command::SeekBy(ms),
@@ -45,6 +44,7 @@ pub(crate) fn command_for(event: MediaControlEvent, track_id: &str) -> Option<Co
             position: position.0,
         },
         MediaControlEvent::SetVolume(volume) => Command::SetVolume(volume.clamp(0.0, 1.0)),
+        MediaControlEvent::SetShuffle(shuffle) => Command::SetShuffle(shuffle),
         MediaControlEvent::OpenUri(uri) => Command::OpenUri(uri),
         MediaControlEvent::Raise => Command::Raise,
         MediaControlEvent::Quit => Command::Quit,
@@ -107,6 +107,7 @@ impl Bridge {
 
     pub(crate) fn apply(&mut self, state: State) {
         let track_changed = state.track != self.last.track;
+        let position_moved = state.position != self.last.position;
         if track_changed {
             *self.track_id.lock().unwrap_or_else(PoisonError::into_inner) = state
                 .track
@@ -147,7 +148,7 @@ impl Bridge {
             self.set_playback(Playback::Playing, state.position);
             self.claimed = true;
         }
-        if track_changed || state.playback != self.last.playback {
+        if track_changed || state.playback != self.last.playback || position_moved {
             self.set_playback(state.playback, state.position);
         }
         if state.playback == Playback::Playing {

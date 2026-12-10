@@ -48,6 +48,8 @@ mod mpris;
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 mod native;
 #[cfg(target_os = "windows")]
+mod smtc;
+#[cfg(target_os = "windows")]
 mod windows;
 
 /// How often the position is republished while playing. Every client

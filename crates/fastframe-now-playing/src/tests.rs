@@ -246,8 +246,11 @@ mod native {
         );
         assert_eq!(
             command_for(MediaControlEvent::SetShuffle(true), ""),
-            None,
-            "shuffle is published on Linux only"
+            Some(Command::SetShuffle(true))
+        );
+        assert_eq!(
+            command_for(MediaControlEvent::SetShuffle(false), ""),
+            Some(Command::SetShuffle(false))
         );
     }
 
@@ -261,5 +264,27 @@ mod native {
         assert!(!should_claim(true, &state));
         state.track = None;
         assert!(!should_claim(false, &state));
+    }
+}
+
+#[cfg(target_os = "windows")]
+mod smtc {
+    use ::windows::Media::MediaPlaybackAutoRepeatMode;
+
+    use super::*;
+    use crate::smtc::{auto_repeat, from_auto_repeat};
+
+    #[test]
+    fn every_repeat_mode_maps_to_the_overlays_and_back() {
+        for (repeat, mode) in [
+            (Repeat::Off, MediaPlaybackAutoRepeatMode::None),
+            (Repeat::Track, MediaPlaybackAutoRepeatMode::Track),
+            (Repeat::Playlist, MediaPlaybackAutoRepeatMode::List),
+        ] {
+            assert_eq!(auto_repeat(repeat), mode);
+            assert_eq!(from_auto_repeat(mode), Some(repeat));
+        }
+        // A mode Windows knows and the app does not is not invented.
+        assert_eq!(from_auto_repeat(MediaPlaybackAutoRepeatMode(9)), None);
     }
 }
